@@ -410,7 +410,8 @@ class QuoteBuilder {
         }
         if (this.isCallbotItem(item) || this.isCrmItem(item) || this.isMonthlyNumberItem(item)) return false;
         const unit = item.unitEdited ? '' : (item.unit || '').toLowerCase();
-        return unit.includes('/tháng');
+        const name = (item.name || '').toLowerCase();
+        return unit.includes('/tháng') || name.includes('duy trì tích hợp');
     }
 
     // Phí dịch vụ tính theo năm (duy trì tên định danh Brandname): thành tiền = số lượng × số năm × đơn giá
