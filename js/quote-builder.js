@@ -381,10 +381,10 @@ class QuoteBuilder {
         // Dịch vụ (kể cả phí kết nối, duy trì kết nối đầu số, đăng ký & duy trì tên định danh Brandname) chưa bao gồm VAT 8% -> chịu thuế VAT 8%
         if (id.startsWith('srv-') || cat === 'dịch vụ' || cat.includes('đi kèm') || name.includes('kết nối') || name.includes('đấu nối') || name.includes('tên định danh')) return false;
 
-        const isNumberItem = cat === 'đầu số' || 
-                             id.startsWith('num-') || 
-                             code.startsWith('num-') || 
-                             name.includes('đầu số') || 
+        const isNumberItem = cat === 'đầu số' ||
+                             id.startsWith('num-') ||
+                             code.startsWith('num-') ||
+                             name.includes('đầu số') ||
                              name.includes('brandname');
 
         // Cước viễn thông: luôn là cước viễn thông trả trước (đã bao gồm VAT 10%)
@@ -400,10 +400,17 @@ class QuoteBuilder {
         return false;
     }
 
-    // Phí dịch vụ tính theo tháng (duy trì kết nối đầu số tự chuẩn bị): thành tiền = số lượng × số tháng × đơn giá
+    // Phí dịch vụ tính theo tháng (duy trì kết nối đầu số, duy trì tích hợp hệ thống, quản lý vận hành chiến dịch...):
+    // thành tiền = số lượng × số tháng × đơn giá
     isMonthlyFeeService(item) {
         if (!item) return false;
-        return (item.productId || item.id || '') === 'srv-duy-tri-so-ngoai';
+        const id = (item.productId || item.id || '').toLowerCase();
+        if (id === 'srv-duy-tri-so-ngoai' || id === 'srv-duy-tri-api' || id === 'srv-quan-ly-chien-dich') {
+            return true;
+        }
+        if (this.isCallbotItem(item) || this.isCrmItem(item) || this.isMonthlyNumberItem(item)) return false;
+        const unit = item.unitEdited ? '' : (item.unit || '').toLowerCase();
+        return unit.includes('/tháng');
     }
 
     // Phí dịch vụ tính theo năm (duy trì tên định danh Brandname): thành tiền = số lượng × số năm × đơn giá
@@ -845,7 +852,7 @@ class QuoteBuilder {
                     newDetails.push(cbDetails.summary);
                 }
             } else if (this.isCrmItem(item)) {
-                const isCrmStandard = item.productId === 'crm-standard' || 
+                const isCrmStandard = item.productId === 'crm-standard' ||
                     (item.code && item.code.toUpperCase() === 'CRM-STD') ||
                     (item.name && item.name.toLowerCase().includes('crm') && item.name.toLowerCase().includes('standard'));
 
@@ -973,10 +980,9 @@ class QuoteBuilder {
             ['num-brandname-combo', 'num-brandname-duy-tri', 'num-brandname-viettel', 'num-brandname-mobifone', 'num-brandname-vinaphone', 'srv-dang-ky-brandname', 'srv-duy-tri-ten-brandname'].includes(it.productId));
         const hasOwnNumber = items.some(it => (this.isCallbotItem(it) && it.numberType === 'so_ngoai') ||
             ['srv-ket-noi-so-dau', 'srv-ket-noi-so-them', 'srv-duy-tri-so-ngoai'].includes(it.productId));
-        const hasMaintenanceFee = items.some(it => 
-            this.isMonthlyNumberItem(it) || 
-            this.isMonthlyFeeService(it) || 
-            ['num-duy-tri-codinh', 'num-duy-tri-didong', 'num-brandname-duy-tri', 'srv-duy-tri-so-ngoai'].includes(it.productId) || 
+        const hasMaintenanceFee = items.some(it =>
+            this.isMonthlyNumberItem(it) ||
+            ['num-duy-tri-codinh', 'num-duy-tri-didong', 'num-brandname-duy-tri', 'srv-duy-tri-so-ngoai'].includes(it.productId) ||
             (it.name || '').toLowerCase().includes('duy trì')
         );
 
@@ -1023,9 +1029,9 @@ class QuoteBuilder {
         const name = (item.name || '').toLowerCase();
         // Đơn vị do người dùng tự đặt (dòng tự nhập) không dùng để nhận diện loại sản phẩm
         const unit = item.unitEdited ? '' : (item.unit || '').toLowerCase();
-        return id.startsWith('crm-') || 
-               code.startsWith('crm') || 
-               name.includes('crm') || 
+        return id.startsWith('crm-') ||
+               code.startsWith('crm') ||
+               name.includes('crm') ||
                name.includes('adahub') ||
                unit.includes('user') ||
                unit.includes('tài khoản');
@@ -1301,11 +1307,11 @@ class QuoteBuilder {
         const code = (item.code || '').toLowerCase();
         const name = (item.name || '').toLowerCase();
         const cat = (item.category || '').toLowerCase();
-        return id === 'vi-cuoc-vien-thong' || 
-               code === 'vi-cuoc' || 
+        return id === 'vi-cuoc-vien-thong' ||
+               code === 'vi-cuoc' ||
                cat === 'cước' ||
                cat === 'ví cước viễn thông' ||
-               name.includes('nạp cước viễn thông') || 
+               name.includes('nạp cước viễn thông') ||
                name.includes('ví cước');
     }
 
@@ -1346,6 +1352,10 @@ class QuoteBuilder {
         if (pid === 'srv-ket-noi-so-dau' || pid === 'srv-ket-noi-thay-so') return `${priceStr}₫/lần`;
         if (pid === 'srv-ket-noi-so-them') return `${priceStr}₫/số`;
         if (pid === 'srv-duy-tri-so-ngoai') return `${priceStr}₫/tháng`;
+        if (this.isMonthlyFeeService(item)) {
+            const baseUnit = this.getDisplayUnit(item.unit || 'gói');
+            return baseUnit === 'tháng' ? `${priceStr}₫/tháng` : `${priceStr}₫/${baseUnit}/tháng`;
+        }
         if (this.isCrmItem(item)) {
             return `${priceStr}₫/user/tháng`;
         }
@@ -1389,6 +1399,15 @@ class QuoteBuilder {
             const months = item.months || this.parseMonths(item.duration) || 1;
             const qty = item.quantity || 1;
             return qty > 1 ? `${qty} kết nối × ${months} tháng` : `${months} tháng`;
+        }
+        if (this.isMonthlyFeeService(item)) {
+            const months = item.months || this.parseMonths(item.duration) || 1;
+            const qty = item.quantity || 1;
+            const baseUnit = this.getDisplayUnit(item.unit || 'gói');
+            if (baseUnit === 'tháng') {
+                return qty > 1 ? `${qty} × ${months} tháng` : `${months} tháng`;
+            }
+            return `${qty} ${baseUnit} × ${months} tháng`;
         }
         if (this.isCrmItem(item)) {
             const users = item.quantity || 1;
@@ -1468,7 +1487,7 @@ class QuoteBuilder {
         const isCrm = this.isCrmItem(product);
         const isCallbot = this.isCallbotItem(product);
         const isMonthlyNum = this.isMonthlyNumberItem(product);
-        const isCrmStandard = product.id === 'crm-standard' || 
+        const isCrmStandard = product.id === 'crm-standard' ||
             (product.code && product.code.toUpperCase() === 'CRM-STD') ||
             (product.name && product.name.toLowerCase().includes('crm') && product.name.toLowerCase().includes('standard'));
 
@@ -1534,10 +1553,14 @@ class QuoteBuilder {
             duration = '1 lần';
             months = 1;
             unit = 'số';
-        } else if (this.isMonthlyFeeService(product)) {
+        } else if (product.id === 'srv-duy-tri-so-ngoai') {
             duration = '1 tháng';
             months = 1;
             unit = 'kết nối';
+        } else if (this.isMonthlyFeeService(product)) {
+            duration = '1 tháng';
+            months = 1;
+            unit = product.unit || 'gói';
         } else if (product.id === 'num-brandname-combo') {
             duration = '1 lần';
             months = 1;
@@ -1772,7 +1795,7 @@ class QuoteBuilder {
 
     renderForm() {
         const q = this.currentQuote;
-        
+
         // Date & Validity
         const dateEl = document.getElementById('qb-date');
         if (dateEl) dateEl.value = q.date || '';
@@ -1935,7 +1958,7 @@ class QuoteBuilder {
             const isCrm = this.isCrmItem(item);
             const isCallbot = this.isCallbotItem(item);
             const isMonthlyNum = this.isMonthlyNumberItem(item);
-            const isCrmStandard = item.productId === 'crm-standard' || 
+            const isCrmStandard = item.productId === 'crm-standard' ||
                 (item.code && item.code.toUpperCase() === 'CRM-STD') ||
                 (item.name && item.name.toLowerCase().includes('crm') && item.name.toLowerCase().includes('standard'));
 
@@ -1948,13 +1971,13 @@ class QuoteBuilder {
             <tr class="${(isCrmStandard || isCallbot) ? 'border-b-0' : 'border-b border-slate-100'} hover:bg-slate-50/70 transition-colors qb-row-main" data-index="${idx}">
                 <td class="qb-c-stt py-3 px-2 text-center text-xs font-bold text-slate-400 align-middle">${idx + 1}</td>
                 <td class="qb-c-name py-2 px-3">
-                    <input type="text" value="${this.escapeHtml(item.name)}" 
+                    <input type="text" value="${this.escapeHtml(item.name)}"
                         placeholder="Tên gói cước / Hạng mục dịch vụ..."
                         onchange="window.quoteBuilder.updateItem(${idx}, 'name', this.value)"
                         class="w-full text-sm font-normal text-slate-800 bg-white border border-slate-200 rounded-lg p-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
                 </td>
                 <td class="qb-c-price py-2 px-2 w-32 align-middle" data-label="Đơn giá">
-                    <input type="text" inputmode="numeric" value="${window.formatNumber(item.price)}" 
+                    <input type="text" inputmode="numeric" value="${window.formatNumber(item.price)}"
                         oninput="window.quoteBuilder.handlePriceInput(this, ${idx})"
                         onblur="window.quoteBuilder.handlePriceBlur(this, ${idx})"
                         class="w-full text-sm text-right font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg p-2 focus:border-blue-500" />
@@ -2000,7 +2023,7 @@ class QuoteBuilder {
                     </span>
                 </td>
                 <td class="qb-c-del py-2 px-2 text-center w-10 align-middle">
-                    <button type="button" onclick="window.quoteBuilder.removeItem(${idx})" 
+                    <button type="button" onclick="window.quoteBuilder.removeItem(${idx})"
                         class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors" title="Xóa dòng">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                     </button>
@@ -2030,24 +2053,24 @@ class QuoteBuilder {
                                 <div class="inline-flex rounded-lg border border-amber-200 bg-white p-0.5 shadow-2xs">
                                     <button type="button" onclick="window.quoteBuilder.setCallbotVersion(${idx}, 'standard')"
                                         class="px-2.5 py-1 text-xs font-medium rounded-md transition-all ${
-                                            (item.botVersion === 'standard') 
-                                                ? 'bg-amber-600 text-white font-bold shadow-xs' 
+                                            (item.botVersion === 'standard')
+                                                ? 'bg-amber-600 text-white font-bold shadow-xs'
                                                 : 'text-amber-900 hover:bg-amber-100/70'
                                         }">
                                         Standard
                                     </button>
                                     <button type="button" onclick="window.quoteBuilder.setCallbotVersion(${idx}, 'advanced')"
                                         class="px-2.5 py-1 text-xs font-medium rounded-md transition-all ${
-                                            (!item.botVersion || item.botVersion === 'advanced') 
-                                                ? 'bg-amber-600 text-white font-bold shadow-xs' 
+                                            (!item.botVersion || item.botVersion === 'advanced')
+                                                ? 'bg-amber-600 text-white font-bold shadow-xs'
                                                 : 'text-amber-900 hover:bg-amber-100/70'
                                         }">
                                         Advanced (Khuyên dùng)
                                     </button>
                                     <button type="button" onclick="window.quoteBuilder.setCallbotVersion(${idx}, 'ai_agent')"
                                         class="px-2.5 py-1 text-xs font-medium rounded-md transition-all ${
-                                            (item.botVersion === 'ai_agent') 
-                                                ? 'bg-amber-600 text-white font-bold shadow-xs' 
+                                            (item.botVersion === 'ai_agent')
+                                                ? 'bg-amber-600 text-white font-bold shadow-xs'
                                                 : 'text-amber-900 hover:bg-amber-100/70'
                                         }">
                                         AI Call Agent
@@ -2185,14 +2208,14 @@ class QuoteBuilder {
                                 const isChecked = selectedModules.includes(modName);
                                 const isDisabled = !isChecked && isMax;
                                 return `
-                                    <button type="button" 
+                                    <button type="button"
                                         onclick="window.quoteBuilder.toggleCrmModule(${idx}, '${modName}')"
                                         ${isDisabled ? 'disabled' : ''}
                                         class="px-2.5 py-1 text-xs rounded-lg border transition-all ${
-                                            isChecked 
-                                                ? 'bg-blue-600 text-white border-blue-600 font-medium shadow-xs hover:bg-blue-700' 
-                                                : isDisabled 
-                                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-50' 
+                                            isChecked
+                                                ? 'bg-blue-600 text-white border-blue-600 font-medium shadow-xs hover:bg-blue-700'
+                                                : isDisabled
+                                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-50'
                                                     : 'bg-white text-slate-700 border-blue-200/70 hover:bg-blue-100/60 hover:text-blue-900 hover:border-blue-300'
                                         }">
                                         <span>${isChecked ? '✓ ' : ''}${modName}</span>
@@ -2352,8 +2375,8 @@ class QuoteBuilder {
             logoSrc = company.logoUrl || 'assets/logo_etron_new.png';
         }
 
-        const logoHtml = logoSrc ? 
-            `<img src="${logoSrc}" alt="Etron Solutions" style="height: 46px; width: auto; max-width: 190px; object-fit: contain; display: block;">` : 
+        const logoHtml = logoSrc ?
+            `<img src="${logoSrc}" alt="Etron Solutions" style="height: 46px; width: auto; max-width: 190px; object-fit: contain; display: block;">` :
             `<div style="font-size: 26px; font-weight: 900; color: #1e3a8a; letter-spacing: -0.5px;">etron</div>`;
 
         // ===== Bộ style chuẩn: Times New Roman 12pt, viền đen 0.5pt, dòng thoáng =====

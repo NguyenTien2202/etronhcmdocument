@@ -64,4 +64,42 @@ builder.currentQuote = { items: [], overallDiscountPercent: 0, vatRate: 8 };
 builder.recalculate();
 assert.equal(builder.currentQuote.grandTotal, 0);
 assert.equal(context.window.readVietnameseCurrency(0), 'Không đồng chẵn.');
+
+// Verify monthly fee services (e.g., Phí Duy Trì Tích Hợp Hệ Thống: 100k/tháng -> 12 tháng = 1.200.000đ)
+const realBuilder = Object.create(Object.getPrototypeOf(builder));
+realBuilder.renderTotalsDisplay = () => {};
+realBuilder.updateFloatingDock = () => {};
+context.window.formatNumber = n => new Intl.NumberFormat('vi-VN').format(Number(n) || 0);
+const apiMaintItem = {
+    productId: 'srv-duy-tri-api',
+    name: 'Phí Duy Trì Tích Hợp Hệ Thống',
+    category: 'Dịch vụ',
+    unit: 'Tích hợp/tháng',
+    price: 100000,
+    duration: '12 tháng',
+    months: 12,
+    quantity: 1,
+    discountPercent: 0,
+};
+const campaignMaintItem = {
+    productId: 'srv-quan-ly-chien-dich',
+    name: 'Quản Lý & Vận Hành Chiến Dịch Callbot',
+    category: 'Dịch vụ',
+    unit: 'Chiến dịch/tháng',
+    price: 1000000,
+    duration: '3 tháng',
+    months: 3,
+    quantity: 1,
+    discountPercent: 0,
+};
+assert.equal(realBuilder.isMonthlyFeeService(apiMaintItem), true);
+assert.equal(realBuilder.isMonthlyFeeService(campaignMaintItem), true);
+realBuilder.currentQuote = { items: [apiMaintItem, campaignMaintItem], overallDiscountPercent: 0, vatRate: 8 };
+realBuilder.recalculate();
+assert.equal(apiMaintItem.amount, 1200000);
+assert.equal(campaignMaintItem.amount, 3000000);
+assert.equal(realBuilder.formatItemUnitPrice(apiMaintItem), '100.000₫/tích hợp/tháng');
+assert.equal(realBuilder.formatItemQuantity(apiMaintItem), '1 tích hợp × 12 tháng');
+assert.equal(realBuilder.formatItemUnitPrice(campaignMaintItem), '1.000.000₫/chiến dịch/tháng');
+assert.equal(realBuilder.formatItemQuantity(campaignMaintItem), '1 chiến dịch × 3 tháng');
 console.log(`PASS: 4 HTML pages, ${references} local references, ${scripts} scripts, quotation totals and currency conversion.`);
